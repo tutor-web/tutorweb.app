@@ -10,11 +10,16 @@
 // no-ops when Cordova/admob-plus isn't present, and stays not-ready until
 // an interstitial has actually finished preloading.
 (function () {
-    var AD_UNIT_ID = (window.twConfig || {}).adUnitIdAndroid;
-    var interstitial = null;
-    var isReady = false;
+    var AD_UNIT_ID = (window.twConfig || {}).adUnitIdAndroid,
+        interstitial = null,
+        isReady = false,
+        loading = false;
 
     function loadNext() {
+        if (loading) {
+            return; // One at a time: the last one is still on its way
+        }
+        loading = true;
         isReady = false;
         interstitial = new admob.InterstitialAd({ adUnitId: AD_UNIT_ID });
         interstitial.load().catch(function (e) {
@@ -29,10 +34,12 @@
         }
 
         document.addEventListener(admob.Events.interstitialLoad, function () {
+            loading = false;
             isReady = true;
         });
         document.addEventListener(admob.Events.interstitialDismiss, loadNext);
         document.addEventListener(admob.Events.interstitialLoadFail, function () {
+            loading = false;
             setTimeout(loadNext, 30000); // Back off, then try preloading again
         });
 
