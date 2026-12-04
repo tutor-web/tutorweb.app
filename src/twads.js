@@ -10,10 +10,16 @@
 // no-ops when Cordova/admob-plus isn't present, and stays not-ready until
 // an interstitial has actually finished preloading.
 (function () {
-    var AD_UNIT_ID = (window.twConfig || {}).adUnitIdAndroid,
+    // Wait longer after each failure, up to RETRY_MAX_MS and then at that
+    // rate: a network that blocks the ad servers fails every time, and
+    // every attempt has Play services start a WebView renderer to fail in.
+    var RETRY_MS = 30000,
+        RETRY_MAX_MS = 240000,
+        AD_UNIT_ID = (window.twConfig || {}).adUnitIdAndroid,
         interstitial = null,
         isReady = false,
-        loading = false;
+        loading = false,
+        retryMs = RETRY_MS;
 
     function loadNext() {
         if (loading) {
@@ -35,12 +41,14 @@
 
         document.addEventListener(admob.Events.interstitialLoad, function () {
             loading = false;
+            retryMs = RETRY_MS;
             isReady = true;
         });
         document.addEventListener(admob.Events.interstitialDismiss, loadNext);
         document.addEventListener(admob.Events.interstitialLoadFail, function () {
             loading = false;
-            setTimeout(loadNext, 30000); // Back off, then try preloading again
+            window.setTimeout(loadNext, retryMs);
+            retryMs = Math.min(retryMs * 2, RETRY_MAX_MS);
         });
 
         // All users of this app are teenagers (13-17), not general-audience
