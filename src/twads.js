@@ -19,6 +19,7 @@
         interstitial = null,
         isReady = false,
         loading = false,
+        started = false,
         retryMs = RETRY_MS;
 
     function loadNext() {
@@ -61,7 +62,14 @@
             maxAdContentRating: 'T' // Teen
         }).then(function () {
             return admob.start();
-        }).then(loadNext)['catch'](function (e) {
+        }).then(function () {
+            // NB: No preload here. deviceready fires once per page, not once
+            // per app, so preloading on it asks for an ad on every page the
+            // student opens - including the ones that never show one.
+            // showInterstitial() starts the first load instead, so an ad is
+            // requested by whatever actually wants to display it.
+            started = true;
+        })['catch'](function (e) {
             console.warn("AdMob init failed", e);
         });
     }, false);
@@ -70,6 +78,11 @@
         /** Show interstitial ad, return promise that resolves true iff ad successfully displayed */
         showInterstitial: function () {
             if (!isReady || !interstitial) {
+                // Nothing to show, so get one ready for the next time we are
+                // asked - the first ask on a page is always a miss
+                if (started) {
+                    loadNext();
+                }
                 return Promise.resolve(false);
             }
             isReady = false;
