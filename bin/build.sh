@@ -85,6 +85,31 @@ if [ -n "$SEED_TUTORIALS" ]; then
     echo "Seeded $SEED_TUTORIALS -> $WWW (base: /)"
 fi
 
+# Re-stamp the service worker's cache name over everything www/ ended up
+# holding - our twConfig in the HTML, and the seed content. The Makefile's
+# stamp covers tutorweb.quiz's own resources only, so a re-fetched dump would
+# otherwise leave the name unchanged, and a browser would go on serving the
+# old bundle from its cache for ever.
+# NB: Paths relative to www/ so the hash doesn't move with the checkout, and
+# serviceworker.js left out, its own content being what we are stamping.
+if [ -f "$WWW/serviceworker.js" ]; then
+    command -v md5sum >/dev/null || {
+        echo "md5sum is needed to stamp the service worker cache name" >&2
+        exit 1
+    }
+    SW_HASH="$( (cd "$WWW" && find . -type f ! -name serviceworker.js -print0 |
+        LC_ALL=C sort -z | xargs -0 md5sum) | md5sum | cut -d' ' -f1)"
+    sed -i "s|^const CACHE_NAME = '[^']*';|const CACHE_NAME = 'tw-${SW_HASH}';|" \
+        "$WWW/serviceworker.js"
+    # A sed that matched nothing exits 0, so check rather than ship a stamp
+    # that silently stayed at the Makefile's
+    grep -q "^const CACHE_NAME = 'tw-${SW_HASH}';" "$WWW/serviceworker.js" || {
+        echo "Failed to stamp CACHE_NAME into $WWW/serviceworker.js" >&2
+        exit 1
+    }
+    echo "Service worker cache: tw-${SW_HASH}"
+fi
+
 # Allow hosting via. nginx too
 chmod a+rX www/
 
